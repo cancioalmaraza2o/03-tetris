@@ -1,0 +1,128 @@
+name: Claude Issue Triage
+
+on:
+  issues:
+    types: [opened, edited]
+
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    if: github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Ensure triage labels exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          create() { gh label create "$1" --color "$2" --description "$3" --force; }
+          create "area:gameplay"     "1d76db" "Lógica de piezas, colisión, rotación, drop"
+          create "area:rendering"    "5319e7" "Dibujado en canvas, ghost, preview"
+          create "area:ui"           "0e8a16" "HTML, CSS, overlay, marcadores"
+          create "area:controls"     "fbca04" "Entrada de teclado y controles"
+          create "area:scoring"      "c2e0c6" "Puntuación, líneas, niveles, velocidad"
+          create "area:build"        "bfd4f2" "Workflows, configuración, repositorio"
+          create "priority:high"     "b60205" "Bloquea el juego o corrompe el estado"
+          create "priority:medium"   "d93f0b" "Importante pero no bloqueante"
+          create "priority:low"      "fef2c0" "Mejora menor o cosmética"
+          create "complexity:small"  "ededed" "Cambio localizado, pocas líneas"
+          create "complexity:medium" "d4c5f9" "Toca varias funciones o archivos"
+          create "complexity:large"  "e99695" "Refactor o funcionalidad amplia"
+          create "needs-info"        "cfd3d7" "Falta información para diagnosticar"
+
+      - name: Run Claude triage
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --allowed-tools "Read,Grep,Glob,Bash(gh issue view:*),Bash(gh issue edit:*),Bash(gh label list:*),Bash(gh api:*)"
+          prompt: |
+            Eres el triager de issues del repositorio ${{ github.repository }}, un Tetris en JavaScript vanilla
+            (`index.html`, `style.css`, `game.js`; sin build, sin tests, sin bundler).
+
+            Analiza el issue #${{ github.event.issue.number }} y produce dos cosas: los labels adecuados y un
+            diagnóstico técnico que sirva como punto de partida para implementar la solución después.
+
+            ## Pasos
+
+            1. Lee el issue: `gh issue view ${{ github.event.issue.number }} --json title,body,labels`.
+            2. Lee `CLAUDE.md` y el código relevante (`game.js` sobre todo). Ten presentes las invariantes:
+               - El índice de tipo de pieza es también el índice de color: `PIECES[t]` se rellena con el valor `t`
+                 (1–7), el `board` guarda esos mismos valores y estos indexan `COLORS`. `PIECES[0]`/`COLORS[0]` son
+                 `null` de relleno. Añadir una pieza obliga a tocar `PIECES`, `COLORS` y el `Math.random() * 7` de
+                 `randomPiece()`.
+               - La rotación es naive (transpose + reverse en `rotateCW`), no SRS; `tryRotate()` compensa con kicks
+                 horizontales `[0,-1,1,-2,2]` y no hay estado de rotación.
+               - `collide(shape, ox, oy)` lee el `board` global pero recibe la posición candidata: así prueban
+                 movimiento, rotación, ghost y drop antes de confirmar.
+               - El loop es `requestAnimationFrame` + acumulador; `togglePause()` cancela `animId` y resetea
+                 `lastTime` al reanudar.
+               - Un único overlay sirve para PAUSE y GAME OVER, distinguidos por el texto.
+               - `COLS`, `ROWS`, `BLOCK` en `game.js` deben cuadrar con `width`/`height` del `<canvas id="board">`
+                 en `index.html`.
+            3. Elige labels de los existentes (`gh label list`): uno de tipo (`bug`, `enhancement`, `documentation`,
+               `question`), uno o más `area:*`, un `priority:*` y un `complexity:*`.
+               - En una edición el issue puede tener ya labels de triage previos: quítalos antes con
+                 `gh issue edit ${{ github.event.issue.number }} --remove-label "..."` para que no se acumulen.
+               - Aplícalos con `gh issue edit ${{ github.event.issue.number }} --add-label "...,..."`.
+               - Si el issue no da información suficiente para diagnosticar, pon solo `needs-info` (más el tipo si
+                 está claro) y no inventes un diagnóstico: limítate al resumen y a las preguntas concretas.
+            4. Escribe el diagnóstico en español a un fichero temporal (el código y los identificadores, en inglés)
+               y publícalo como comentario. El fichero DEBE empezar exactamente por la línea `<!-- claude-triage -->`.
+
+               Estructura del comentario:
+
+               ```
+               <!-- claude-triage -->
+               ## Diagnóstico automático
+
+               ### Resumen
+               Qué reporta o pide el issue, en 1–2 frases.
+
+               ### Análisis técnico
+               Qué partes de `game.js` / `index.html` / `style.css` están implicadas, citando funciones concretas
+               (`collide`, `tryRotate`, `ghostY`, `draw`, `init`, `togglePause`, `clearLines`, `drawNext`…) y por qué.
+
+               ### Causa raíz probable / Enfoque propuesto
+               Si es bug, la causa raíz más probable. Si es feature, el enfoque, respetando las invariantes de arriba.
+
+               ### Plan de implementación
+               Pasos concretos con archivos y funciones a tocar.
+
+               ### Riesgos y verificación
+               Qué puede romperse y cómo comprobarlo manualmente (abrir `index.html` y jugar: qué probar exactamente).
+
+               ### Labels asignados
+               Los labels y una línea de justificación.
+               ```
+
+            5. Publica el comentario de forma idempotente (una edición del issue debe ACTUALIZAR el comentario
+               anterior, no añadir uno nuevo):
+
+               ```
+               ID=$(gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments \
+                 --jq '.[] | select(.body | startswith("<!-- claude-triage -->")) | .id' | head -1)
+               if [ -n "$ID" ]; then
+                 gh api -X PATCH repos/${{ github.repository }}/issues/comments/$ID -F body=@diagnostico.md
+               else
+                 gh api -X POST repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments -F body=@diagnostico.md
+               fi
+               ```
+
+            ## Restricciones
+
+            - NO edites el cuerpo ni el título del issue. Solo etiquetas y comentario.
+            - NO escribas código, ni crees ramas, commits o PRs. Este workflow solo diagnostica.
+            - No propongas introducir `package.json`, tests, linters ni bundlers: el proyecto no los usa a propósito.
