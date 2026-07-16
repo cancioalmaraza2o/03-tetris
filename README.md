@@ -17,6 +17,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
+  - [Skins visuales](#skins-visuales)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -42,6 +43,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Cuatro skins visuales** (Retro, Neón, Pastel y Pixel art) seleccionables en caliente, sin recargar la página.
 
 ---
 
@@ -85,6 +87,36 @@ Después abre `http://localhost:8000` en el navegador.
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
 | `P`       | Pausar / reanudar                 |
+
+---
+
+## Skins visuales
+
+El selector **SKIN** de la barra superior cambia el aspecto de los bloques al vuelo. La elección se guarda en `localStorage` (clave `tetris-skin`) y se restaura al volver a abrir el juego.
+
+| Skin          | Aspecto                                                              |
+| ------------- | -------------------------------------------------------------------- |
+| **Retro**     | El clásico: `fillRect` plano con una banda de brillo de 4 px arriba.  |
+| **Neón**      | Contorno luminoso con `shadowBlur` sobre fondo de tablero oscuro.     |
+| **Pastel**    | Paleta suave y esquinas redondeadas con `roundRect`.                  |
+| **Pixel art** | Bloque biselado con textura de dithering y contorno de 1 px.          |
+
+La **skin** y el **tema** (light/dark) son ejes independientes y se combinan libremente: la skin decide la paleta y el dibujado de los bloques del canvas, mientras que el tema controla el cromo de la página. Las 4 × 2 combinaciones son válidas. La única excepción deliberada es Neón, que fuerza un fondo de tablero oscuro en ambos temas para que el brillo se aprecie.
+
+Cada skin se define en `game.js` dentro del objeto `SKINS`:
+
+```js
+const SKINS = {
+  retro: { colors: COLORS, drawBlock: drawRetroBlock, gridColor: GRID_LINE_COLOR },
+  // …
+};
+```
+
+- `colors` — paleta de la skin. **Debe ser un array de 8 entradas con `null` en el índice 0**, porque el índice de tipo de pieza es a la vez el índice de color (ver [Cómo funciona](#cómo-funciona)).
+- `drawBlock(context, px, py, size, color)` — dibuja un bloque en coordenadas de píxel; sirve igual para el tablero (`BLOCK`) y para la vista previa (`NB`). El estado del canvas que ensucie (`shadowBlur`, `globalAlpha`…) lo restaura quien la llama con `save()`/`restore()`.
+- `gridColor` — objeto `{ dark, light }` con el color de la rejilla en cada tema. Vive en JS y no en CSS porque **el canvas no puede leer custom properties**.
+
+Para añadir una skin: añade una entrada a `SKINS` con su paleta y su `drawBlock`, y una `<option>` al `<select id="skin-select">` de `index.html`.
 
 ---
 
@@ -173,7 +205,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `COLORS`       | Paleta de colores por tipo de pieza (skin Retro) | 7 colores     |
+| `SKINS`        | Skins visuales: paleta + dibujado + rejilla | 4 skins            |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 

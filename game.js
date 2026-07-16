@@ -40,11 +40,148 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+const skinSelect = document.getElementById('skin-select');
 
 const THEME_KEY = 'tetris-theme';
+const SKIN_KEY = 'tetris-skin';
 const GRID_LINE_COLOR = { dark: '#22222e', light: '#dcdce4' };
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+// ---- Skins ----
+// Each palette keeps the piece-type-index === color-index invariant:
+// 8 entries, null padding at 0, values 1-7 mirroring PIECES.
+const NEON_COLORS = [
+  null,
+  '#00f0ff', // I
+  '#ffe600', // O
+  '#c04dff', // T
+  '#39ff6a', // S
+  '#ff2d55', // Z
+  '#2b7bff', // J
+  '#ff8a00', // L
+];
+
+const PASTEL_COLORS = [
+  null,
+  '#a8e6ef', // I
+  '#ffe9a8', // O
+  '#d9b8ea', // T
+  '#b8e6c1', // S
+  '#f4b8b8', // Z
+  '#b8c9f0', // J
+  '#f7d3a8', // L
+];
+
+const PIXEL_COLORS = [
+  null,
+  '#2ec4d6', // I
+  '#e8b81f', // O
+  '#9b4fc4', // T
+  '#4fa85c', // S
+  '#c94b4b', // Z
+  '#3f6fbf', // J
+  '#d4802a', // L
+];
+
+// Turns a #rrggbb palette entry into an rgba() string. Palettes are authored
+// as 7-char hex, so no short-form or alpha parsing is needed.
+function withAlpha(hex, a) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// Translucent neon fills, keyed by palette color. Precomputed at load because
+// drawBlock runs hundreds of times per frame and the inputs never change.
+const NEON_FILLS = Object.fromEntries(
+  NEON_COLORS.filter(Boolean).map(c => [c, withAlpha(c, 0.22)])
+);
+
+// Skin block renderers. They receive pixel coordinates (already multiplied by
+// size) so they work for both the board (BLOCK) and the next preview (NB).
+// Canvas state they dirty is restored by the caller via save()/restore().
+function drawRetroBlock(context, px, py, size, color) {
+  context.fillStyle = color;
+  context.fillRect(px + 1, py + 1, size - 2, size - 2);
+  // highlight
+  context.fillStyle = 'rgba(255,255,255,0.12)';
+  context.fillRect(px + 1, py + 1, size - 2, 4);
+}
+
+function drawNeonBlock(context, px, py, size, color) {
+  context.fillStyle = NEON_FILLS[color];
+  context.fillRect(px + 2, py + 2, size - 4, size - 4);
+  context.shadowColor = color;
+  context.shadowBlur = size * 0.35;
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  context.strokeRect(px + 3, py + 3, size - 6, size - 6);
+}
+
+function drawPastelBlock(context, px, py, size, color) {
+  const radius = Math.max(3, size * 0.25);
+  context.fillStyle = color;
+  context.beginPath();
+  context.roundRect(px + 2, py + 2, size - 4, size - 4, radius);
+  context.fill();
+  // soft gloss on the upper half
+  context.fillStyle = 'rgba(255,255,255,0.4)';
+  context.beginPath();
+  context.roundRect(px + 5, py + 5, size - 10, (size - 10) * 0.35, radius * 0.5);
+  context.fill();
+}
+
+function drawPixelBlock(context, px, py, size, color) {
+  const u = Math.max(1, Math.floor(size / 6)); // texture pixel unit
+  context.fillStyle = color;
+  context.fillRect(px, py, size, size);
+  // bevel: light top/left, dark bottom/right
+  context.fillStyle = 'rgba(255,255,255,0.35)';
+  context.fillRect(px, py, size, u);
+  context.fillRect(px, py, u, size);
+  context.fillStyle = 'rgba(0,0,0,0.35)';
+  context.fillRect(px, py + size - u, size, u);
+  context.fillRect(px + size - u, py, u, size);
+  // dithered texture in the middle
+  context.fillStyle = 'rgba(255,255,255,0.18)';
+  context.fillRect(px + u * 2, py + u * 2, u, u);
+  context.fillRect(px + u * 3, py + u * 3, u, u);
+  context.fillStyle = 'rgba(0,0,0,0.18)';
+  context.fillRect(px + u * 3, py + u * 2, u, u);
+  context.fillRect(px + u * 2, py + u * 3, u, u);
+  // outline
+  context.strokeStyle = 'rgba(0,0,0,0.5)';
+  context.lineWidth = 1;
+  context.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
+}
+
+const SKINS = {
+  retro: { colors: COLORS, drawBlock: drawRetroBlock, gridColor: GRID_LINE_COLOR },
+  neon: { colors: NEON_COLORS, drawBlock: drawNeonBlock, gridColor: { dark: '#1e2340', light: '#1e2340' } },
+  pastel: { colors: PASTEL_COLORS, drawBlock: drawPastelBlock, gridColor: { dark: '#2b2b3c', light: '#e6e6f0' } },
+  pixel: { colors: PIXEL_COLORS, drawBlock: drawPixelBlock, gridColor: { dark: '#1c1c28', light: '#d2d2dc' } },
+};
+
+const DEFAULT_SKIN = 'retro';
+
+let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme, skin;
+
+function activeSkin() {
+  return SKINS[skin] || SKINS[DEFAULT_SKIN];
+}
+
+// Skin is a persisted preference, not game state: applied once at load and on
+// every change, deliberately not reset by init().
+function applySkin(name) {
+  skin = SKINS[name] ? name : DEFAULT_SKIN;
+  document.documentElement.dataset.skin = skin;
+  skinSelect.value = skin;
+  localStorage.setItem(SKIN_KEY, skin);
+  if (board && current && next) {
+    drawNext();
+    draw();
+  }
+}
 
 function applyTheme(name) {
   theme = name;
@@ -171,18 +308,19 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const active = activeSkin();
+  const color = active.colors[colorIndex];
+  // save/restore keeps shadowBlur, globalAlpha, lineWidth… from leaking between
+  // blocks: the ghost relies on globalAlpha being exactly what draw() expects.
+  context.save();
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+  active.drawBlock(context, x * size, y * size, size, color);
+  context.restore();
 }
 
 function drawGrid() {
-  ctx.strokeStyle = GRID_LINE_COLOR[theme] || GRID_LINE_COLOR.dark;
+  const grid = activeSkin().gridColor;
+  ctx.strokeStyle = grid[theme] || grid.dark;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -317,5 +455,7 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 themeToggle.addEventListener('change', () => applyTheme(themeToggle.checked ? 'light' : 'dark'));
+skinSelect.addEventListener('change', () => applySkin(skinSelect.value));
 
+applySkin(localStorage.getItem(SKIN_KEY) || DEFAULT_SKIN);
 init();

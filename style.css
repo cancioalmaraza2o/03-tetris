@@ -249,3 +249,76 @@ kbd {
 #restart-btn:hover {
   background: var(--accent-hover);
 }
+
+/* ---- Skins visuales ---- */
+/* El eje "skin" (paleta + dibujado de los bloques del canvas) es independiente
+   del eje "tema" (light/dark del cromo de la página). Aquí solo viven los
+   ajustes CSS de cada skin; las paletas del canvas están en game.js porque el
+   canvas no puede leer custom properties. */
+
+:root {
+  --title-glow: rgba(122, 162, 247, 0.5);
+  --select-bg: #22223a;
+  --select-border: #3a3a5a;
+}
+
+[data-theme="light"] {
+  --title-glow: rgba(58, 95, 205, 0.35);
+  --select-bg: #e4e4ee;
+  --select-border: #c8c8d8;
+}
+
+/* Bonus: el glow del título seguía al accent del tema oscuro en ambos temas. */
+.game-title {
+  text-shadow: 0 0 20px var(--title-glow);
+}
+
+.skin-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.skin-select select {
+  background: var(--select-bg);
+  color: var(--fg);
+  border: 1px solid var(--select-border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.skin-select select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Neon: fondo de tablero oscuro en ambos temas, para que brillen los bloques. */
+[data-skin="neon"] {
+  --board-bg: #0a0a12;
+  --board-border: #3a3a6a;
+  --board-shadow: rgba(60, 30, 120, 0.5);
+  --title-glow: rgba(0, 240, 255, 0.6);
+}
+
+[data-skin="pastel"] {
+  --board-border: #cfcfe0;
+  --title-glow: rgba(217, 184, 234, 0.55);
+}
+
+[data-skin="pastel"] #board,
+[data-skin="pastel"] #next-canvas {
+  border-radius: 10px;
+}
+
+[data-skin="pixel"] {
+  --title-glow: rgba(232, 184, 31, 0.45);
+}
+
+[data-skin="pixel"] #board,
+[data-skin="pixel"] #next-canvas {
+  border-radius: 0;
+}
