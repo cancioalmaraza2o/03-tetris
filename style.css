@@ -21,6 +21,8 @@
   --kbd-text: #aaa;
   --overlay-bg: rgba(10, 10, 20, 0.75);
   --overlay-title: #e57373;
+  --menu-bg: #1a1a25;
+  --menu-border: #2a2a3a;
 }
 
 [data-theme="light"] {
@@ -40,6 +42,8 @@
   --kbd-text: #444;
   --overlay-bg: rgba(240, 240, 245, 0.8);
   --overlay-title: #c0392b;
+  --menu-bg: #ffffff;
+  --menu-border: #c8c8d8;
 }
 
 body {
@@ -248,4 +252,101 @@ kbd {
 
 #restart-btn:hover {
   background: var(--accent-hover);
+}
+
+/* ---- Menú de pausa ---- */
+.overlay-box.hidden,
+.pause-menu.hidden,
+.pause-controls.hidden {
+  display: none;
+}
+
+.pause-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 210px;
+  padding: 20px;
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px var(--board-shadow);
+}
+
+.pause-menu-title {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: var(--accent);
+}
+
+.pause-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-btn {
+  background: var(--kbd-bg);
+  color: var(--fg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 6px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  letter-spacing: 1px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.menu-btn:hover {
+  border-color: var(--accent);
+}
+
+.menu-btn.primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+.menu-btn.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.menu-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pause-controls {
+  border-top: 1px solid var(--menu-border);
+  padding-top: 12px;
+}
+
+.start-level {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--menu-border);
+  padding-top: 12px;
+}
+
+#start-level {
+  background: var(--kbd-bg);
+  color: var(--fg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.start-level-hint {
+  font-size: 10px;
+  color: var(--control-text);
 }

@@ -36,15 +36,50 @@ const scoreEl = document.getElementById('score');
 const linesEl = document.getElementById('lines');
 const levelEl = document.getElementById('level');
 const overlay = document.getElementById('overlay');
+const overlayBox = overlay.querySelector('.overlay-box');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const pauseControls = document.getElementById('pause-controls');
+const startLevelSelect = document.getElementById('start-level');
+
+// The overlay hosts several mutually exclusive boxes. Register new ones here.
+const OVERLAY_BOXES = { gameover: overlayBox, pause: pauseMenu };
 
 const THEME_KEY = 'tetris-theme';
+const START_LEVEL_KEY = 'tetris-start-level';
+const MAX_START_LEVEL = 10;
 const GRID_LINE_COLOR = { dark: '#22222e', light: '#dcdce4' };
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+let board, current, next, score, lines, level, startLevel, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+
+// Drop speed for a given level — shared by init() and clearLines().
+function speedForLevel(lvl) {
+  return Math.max(100, 1000 - (lvl - 1) * 90);
+}
+
+function loadStartLevel() {
+  const stored = parseInt(localStorage.getItem(START_LEVEL_KEY), 10);
+  if (!Number.isFinite(stored)) return 1;
+  return Math.min(MAX_START_LEVEL, Math.max(1, stored));
+}
+
+// Sets the start level and syncs the UI. Does NOT persist — callers on the
+// load path must not write a default the user never chose.
+function applyStartLevel(value) {
+  startLevel = Math.min(MAX_START_LEVEL, Math.max(1, value));
+  startLevelSelect.value = String(startLevel);
+}
+
+function saveStartLevel(value) {
+  applyStartLevel(value);
+  localStorage.setItem(START_LEVEL_KEY, String(startLevel));
+}
 
 function applyTheme(name) {
   theme = name;
@@ -119,8 +154,8 @@ function clearLines() {
   if (cleared) {
     lines += cleared;
     score += (LINE_SCORES[cleared] || 0) * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    level = startLevel + Math.floor(lines / 10);
+    dropInterval = speedForLevel(level);
     updateHUD();
   }
 }
@@ -231,25 +266,52 @@ function drawNext() {
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
 }
 
+// Single writer of the overlay invariant: exactly one registered box is visible,
+// and the overlay itself is hidden only for kind === null.
+function showOverlay(kind) {
+  for (const name of Object.keys(OVERLAY_BOXES))
+    OVERLAY_BOXES[name].classList.toggle('hidden', name !== kind);
+  overlay.classList.toggle('hidden', kind === null);
+}
+
 function endGame() {
   gameOver = true;
   cancelAnimationFrame(animId);
+  // Game over always wins the overlay, even if the pause menu was open.
+  showOverlay('gameover');
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
-  overlay.classList.remove('hidden');
+}
+
+function showControls(visible) {
+  pauseControls.classList.toggle('hidden', !visible);
+  controlsBtn.setAttribute('aria-expanded', String(visible));
+  controlsBtn.textContent = visible ? 'Ocultar controles' : 'Ver controles';
+}
+
+function openPauseMenu() {
+  cancelAnimationFrame(animId);
+  showOverlay('pause');
+  showControls(false);
+  startLevelSelect.value = String(startLevel);
+  resumeBtn.focus();
+}
+
+function closePauseMenu() {
+  // Drop focus so a later Space/Enter can't re-trigger a menu button.
+  if (pauseMenu.contains(document.activeElement)) document.activeElement.blur();
+  showOverlay(null);
 }
 
 function togglePause() {
   if (gameOver) return;
   paused = !paused;
   if (!paused) {
+    closePauseMenu();
     lastTime = performance.now();
     loop(lastTime);
   } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
+    openPauseMenu();
   }
 }
 
@@ -272,26 +334,36 @@ function loop(ts) {
 }
 
 function init() {
+  applyStartLevel(loadStartLevel());
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  level = startLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = speedForLevel(level);
   dropAccum = 0;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
   updateHUD();
-  overlay.classList.add('hidden');
+  showControls(false);
+  showOverlay(null);
   applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP') { togglePause(); return; }
+  // The level select owns its own keys: type-ahead ('P') must not resume the
+  // game and Escape must close the dropdown, not the menu.
+  if (e.target === startLevelSelect) return;
+  // Escape/P toggle the menu and never fall through to a game action.
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    e.preventDefault();
+    togglePause();
+    return;
+  }
   if (paused || gameOver) return;
   switch (e.code) {
     case 'ArrowLeft':
@@ -317,5 +389,10 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 themeToggle.addEventListener('change', () => applyTheme(themeToggle.checked ? 'light' : 'dark'));
+
+resumeBtn.addEventListener('click', () => { if (paused) togglePause(); });
+pauseRestartBtn.addEventListener('click', init);
+controlsBtn.addEventListener('click', () => showControls(pauseControls.classList.contains('hidden')));
+startLevelSelect.addEventListener('change', () => saveStartLevel(parseInt(startLevelSelect.value, 10)));
 
 init();

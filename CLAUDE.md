@@ -26,7 +26,8 @@ Key invariants:
 - **`collide(shape, ox, oy)` reads the module-level `board`** but takes the candidate position as arguments — this is how move/rotate/ghost/drop all test speculatively before committing.
 - **`ghostY()` is called every frame** in `draw()` and also drives `hardDrop()`.
 - **The game loop is `requestAnimationFrame` + accumulator.** `togglePause()` cancels `animId` and, on resume, resets `lastTime` before re-entering `loop()` — otherwise `dt` would be the full pause duration.
-- **One overlay element serves both PAUSE and GAME OVER**, distinguished only by the text written into `#overlay-title` / `#overlay-score`.
+- **One overlay element hosts several mutually exclusive boxes** (`.overlay-box` for GAME OVER, `#pause-menu` for the pause menu). `showOverlay(kind)` is the single writer of that invariant: it toggles `hidden` on every box registered in `OVERLAY_BOXES` and hides the overlay itself for `kind === null`. Add a new box by registering it there rather than touching `classList` directly.
+- **`startLevel` is the base for `level`.** `init()` reads it from `localStorage` (`tetris-start-level`) and `clearLines()` derives `level = startLevel + Math.floor(lines / 10)` — not `Math.floor(lines / 10) + 1`, which would stomp a custom start level back to 1 on the first clear. `speedForLevel(lvl)` owns the drop-speed formula.
 
 ## Coupling to watch
 
