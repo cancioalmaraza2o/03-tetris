@@ -13,6 +13,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
 - [Tetris](#tetris)
   - [Tabla de contenidos](#tabla-de-contenidos)
   - [Qué hace el proyecto](#qué-hace-el-proyecto)
+  - [Tabla de records](#tabla-de-records)
   - [Cómo ejecutar el juego](#cómo-ejecutar-el-juego)
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
@@ -42,6 +43,22 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Tabla de records local** (top 5) guardada en el navegador, con pantalla de inicio.
+
+---
+
+## Tabla de records
+
+El juego arranca en una **pantalla de inicio** que muestra el top 5 de partidas y un botón **JUGAR**.
+
+- Se guardan las **5 mejores puntuaciones** en `localStorage`, bajo la clave `tetris-highscores`.
+- Cada entrada guarda **nombre, puntuación, líneas, nivel y fecha**.
+- Además se muestran dos agregados calculados sobre las entradas guardadas: **líneas máximas** y **nivel máximo**.
+- Al terminar la partida, si la puntuación entra en el top 5 aparece un campo para escribir el nombre; al guardarla, la fila recién insertada se **resalta** en la tabla. Si no entra, solo se muestra la tabla.
+- Desde el Game Over, el botón **Menú** vuelve a la pantalla de inicio; **Reiniciar** empieza otra partida directamente.
+- El botón **Borrar records** (en la pantalla de inicio) vacía la tabla, pidiendo confirmación antes.
+
+Los datos son **locales a tu navegador**: no se envían a ningún sitio. Si el almacenamiento está bloqueado (modo privado) o los datos guardados están corruptos, el juego sigue funcionando y simplemente muestra la tabla vacía.
 
 ---
 
@@ -98,7 +115,8 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para los estados **PAUSA** y **GAME OVER** (en Game Over incluye además la tabla de records y el campo de nombre).
+- Una pantalla de inicio (`#start-screen`) con el título, la tabla de records y el botón **JUGAR**.
 
 ### 2. `style.css`
 
@@ -121,6 +139,9 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showStartScreen()                   → pantalla de inicio + tabla de records
+  └─ botón JUGAR
+        ↓
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -136,7 +157,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over** junto con la tabla de records.
 
 ---
 

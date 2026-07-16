@@ -40,19 +40,199 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+// Start screen + highscores
+const startScreen = document.getElementById('start-screen');
+const startScores = document.getElementById('start-scores');
+const startStats = document.getElementById('start-stats');
+const playBtn = document.getElementById('play-btn');
+const resetScoresBtn = document.getElementById('reset-scores-btn');
+const overlayHighscores = document.getElementById('overlay-highscores');
+const overlayScores = document.getElementById('overlay-scores');
+const overlayStats = document.getElementById('overlay-stats');
+const nameForm = document.getElementById('name-form');
+const nameInput = document.getElementById('name-input');
+const menuBtn = document.getElementById('menu-btn');
 
 const THEME_KEY = 'tetris-theme';
+const HIGHSCORES_KEY = 'tetris-highscores';
+const MAX_HIGHSCORES = 5;
+const MAX_NAME_LENGTH = 12;
 const GRID_LINE_COLOR = { dark: '#22222e', light: '#dcdce4' };
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+
+// Storage can be blocked (private mode) — never let it break boot.
+function readTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY) || 'dark';
+  } catch (err) {
+    return 'dark';
+  }
+}
 
 function applyTheme(name) {
   theme = name;
   document.documentElement.dataset.theme = theme;
   themeToggle.checked = theme === 'light';
-  localStorage.setItem(THEME_KEY, theme);
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch (err) {
+    /* storage unavailable; theme still applies for this session */
+  }
   drawNext();
   draw();
+}
+
+/* ---- Highscores (localStorage) ---- */
+
+// Reading may fail on corrupt JSON or blocked storage (private mode).
+// Always degrade to an empty table instead of breaking page load.
+function loadHighscores() {
+  try {
+    const raw = localStorage.getItem(HIGHSCORES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(e => e && typeof e === 'object' && Number.isFinite(Number(e.score)))
+      .map(e => ({
+        name: sanitizeName(e.name),
+        score: Math.max(0, Math.floor(Number(e.score)) || 0),
+        lines: Math.max(0, Math.floor(Number(e.lines)) || 0),
+        level: Math.max(1, Math.floor(Number(e.level)) || 1),
+        date: typeof e.date === 'string' ? e.date : '',
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, MAX_HIGHSCORES);
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveHighscores(list) {
+  try {
+    localStorage.setItem(HIGHSCORES_KEY, JSON.stringify(list));
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+function sanitizeName(value) {
+  const name = String(value ?? '').trim().slice(0, MAX_NAME_LENGTH);
+  return name || 'Anónimo';
+}
+
+function qualifies(list, value) {
+  if (value <= 0) return false;
+  return list.length < MAX_HIGHSCORES || value > list[list.length - 1].score;
+}
+
+// Returns { list, index } where index locates the freshly inserted entry.
+function insertHighscore(list, entry) {
+  const merged = [...list, entry].sort((a, b) => b.score - a.score).slice(0, MAX_HIGHSCORES);
+  return { list: merged, index: merged.indexOf(entry) };
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-ES');
+}
+
+function renderScoreTable(container, list, highlightIndex) {
+  container.textContent = '';
+  if (!list.length) {
+    const empty = document.createElement('p');
+    empty.className = 'scores-empty';
+    empty.textContent = 'Todavía no hay records. ¡Sé el primero!';
+    container.appendChild(empty);
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'scores-table';
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const title of ['#', 'Nombre', 'Puntos', 'Líneas', 'Nivel', 'Fecha']) {
+    const th = document.createElement('th');
+    th.textContent = title;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  list.forEach((entry, i) => {
+    const tr = document.createElement('tr');
+    if (i === highlightIndex) tr.classList.add('scores-new');
+    const cells = [
+      String(i + 1),
+      entry.name,
+      entry.score.toLocaleString(),
+      String(entry.lines),
+      String(entry.level),
+      formatDate(entry.date),
+    ];
+    for (const value of cells) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+// Aggregates across every stored entry: best lines and best level.
+function renderScoreStats(container, list) {
+  container.textContent = '';
+  const maxLines = list.reduce((m, e) => Math.max(m, e.lines), 0);
+  const maxLevel = list.reduce((m, e) => Math.max(m, e.level), 0);
+  const stats = [
+    ['LÍNEAS MÁX.', list.length ? String(maxLines) : '—'],
+    ['NIVEL MÁX.', list.length ? String(maxLevel) : '—'],
+  ];
+  for (const [label, value] of stats) {
+    const box = document.createElement('div');
+    box.className = 'score-stat';
+    const l = document.createElement('span');
+    l.className = 'label';
+    l.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'score-stat-value';
+    v.textContent = value;
+    box.appendChild(l);
+    box.appendChild(v);
+    container.appendChild(box);
+  }
+}
+
+function showStartScreen() {
+  const list = loadHighscores();
+  renderScoreTable(startScores, list, -1);
+  renderScoreStats(startStats, list);
+  overlay.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+}
+
+function hideStartScreen() {
+  startScreen.classList.add('hidden');
+}
+
+function resetHighscores() {
+  if (!window.confirm('¿Seguro que quieres borrar todos los records? Esta acción no se puede deshacer.')) return;
+  saveHighscores([]);
+  showStartScreen();
+}
+
+// Game-over-only overlay extras; the pause path must never show them.
+function setOverlayExtras(visible) {
+  overlayHighscores.classList.toggle('hidden', !visible);
+  menuBtn.classList.toggle('hidden', !visible);
+  if (!visible) nameForm.classList.add('hidden');
 }
 
 function createBoard() {
@@ -200,6 +380,8 @@ function drawGrid() {
 
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // May run before the first init() (theme applied on the start screen).
+  if (!board || !current) return;
   drawGrid();
 
   // board
@@ -223,6 +405,7 @@ function draw() {
 function drawNext() {
   const NB = 30;
   nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  if (!next) return;
   const shape = next.shape;
   const offX = Math.floor((4 - shape[0].length) / 2);
   const offY = Math.floor((4 - shape.length) / 2);
@@ -236,11 +419,44 @@ function endGame() {
   cancelAnimationFrame(animId);
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
+  setOverlayExtras(true);
+
+  // Table shows the stored top 5 until the player names the run.
+  const list = loadHighscores();
+  const isRecord = qualifies(list, score);
+  renderScoreTable(overlayScores, list, -1);
+  renderScoreStats(overlayStats, list);
+  nameInput.value = '';
+  nameForm.classList.toggle('hidden', !isRecord);
   overlay.classList.remove('hidden');
+  if (isRecord) nameInput.focus();
+}
+
+function commitHighscore() {
+  const entry = {
+    name: sanitizeName(nameInput.value),
+    score,
+    lines,
+    level,
+    date: new Date().toISOString(),
+  };
+  const { list, index } = insertHighscore(loadHighscores(), entry);
+  const saved = saveHighscores(list);
+  nameForm.classList.add('hidden');
+  renderScoreTable(overlayScores, list, index);
+  renderScoreStats(overlayStats, list);
+  // Don't imply the run was stored when storage is unavailable.
+  if (!saved) {
+    const warning = document.createElement('p');
+    warning.className = 'scores-empty';
+    warning.textContent = 'No se pudo guardar: el almacenamiento del navegador no está disponible.';
+    overlayScores.appendChild(warning);
+  }
 }
 
 function togglePause() {
-  if (gameOver) return;
+  // Ignore pause before the first game starts (start screen).
+  if (gameOver || !current) return;
   paused = !paused;
   if (!paused) {
     lastTime = performance.now();
@@ -249,6 +465,7 @@ function togglePause() {
     cancelAnimationFrame(animId);
     overlayTitle.textContent = 'PAUSA';
     overlayScore.textContent = '';
+    setOverlayExtras(false);
     overlay.classList.remove('hidden');
   }
 }
@@ -284,15 +501,19 @@ function init() {
   next = randomPiece();
   spawn();
   updateHUD();
+  nameInput.value = '';
+  setOverlayExtras(false);
+  hideStartScreen();
   overlay.classList.add('hidden');
-  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+  applyTheme(readTheme());
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
   if (e.code === 'KeyP') { togglePause(); return; }
-  if (paused || gameOver) return;
+  // `!current` covers the start screen, where no game exists yet.
+  if (!current || paused || gameOver) return;
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
@@ -318,4 +539,16 @@ document.addEventListener('keydown', e => {
 restartBtn.addEventListener('click', init);
 themeToggle.addEventListener('change', () => applyTheme(themeToggle.checked ? 'light' : 'dark'));
 
-init();
+nameInput.maxLength = MAX_NAME_LENGTH;
+
+playBtn.addEventListener('click', init);
+resetScoresBtn.addEventListener('click', resetHighscores);
+menuBtn.addEventListener('click', showStartScreen);
+nameForm.addEventListener('submit', e => {
+  e.preventDefault();
+  commitHighscore();
+});
+
+// Boot into the start screen; init() now runs from the JUGAR button.
+applyTheme(readTheme());
+showStartScreen();

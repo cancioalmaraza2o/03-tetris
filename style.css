@@ -21,6 +21,9 @@
   --kbd-text: #aaa;
   --overlay-bg: rgba(10, 10, 20, 0.75);
   --overlay-title: #e57373;
+  --scores-title-glow: rgba(122, 162, 247, 0.5);
+  --scores-row-border: #22222e;
+  --scores-new-bg: rgba(122, 162, 247, 0.16);
 }
 
 [data-theme="light"] {
@@ -40,6 +43,9 @@
   --kbd-text: #444;
   --overlay-bg: rgba(240, 240, 245, 0.8);
   --overlay-title: #c0392b;
+  --scores-title-glow: rgba(58, 95, 205, 0.25);
+  --scores-row-border: #e4e4ee;
+  --scores-new-bg: rgba(58, 95, 205, 0.12);
 }
 
 body {
@@ -248,4 +254,214 @@ kbd {
 
 #restart-btn:hover {
   background: var(--accent-hover);
+}
+
+/* ---- Pantalla de inicio y tabla de records ---- */
+.start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.start-screen.hidden,
+.highscores.hidden,
+.name-form.hidden,
+#menu-btn.hidden {
+  display: none;
+}
+
+.start-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 460px;
+  padding: 28px 24px;
+  border: 1px solid var(--board-border);
+  border-radius: 8px;
+  background: var(--board-bg);
+  box-shadow: 0 0 40px var(--board-shadow);
+}
+
+.start-title {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 8px;
+  color: var(--accent);
+  text-shadow: 0 0 20px var(--scores-title-glow);
+}
+
+.start-subtitle {
+  font-size: 11px;
+  letter-spacing: 3px;
+  font-weight: 600;
+  color: var(--label-color);
+}
+
+.highscores {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* ---- Agregados (líneas / nivel máximos) ---- */
+.score-stats {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+
+.score-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.score-stat-value {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ---- Tabla ---- */
+.scores-container {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.scores-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.scores-table th {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 9px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  color: var(--label-color);
+  text-align: right;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--board-border);
+  white-space: nowrap;
+}
+
+.scores-table td {
+  padding: 5px 6px;
+  text-align: right;
+  color: var(--fg);
+  border-bottom: 1px solid var(--scores-row-border);
+  white-space: nowrap;
+}
+
+.scores-table th:nth-child(2),
+.scores-table td:nth-child(2) {
+  text-align: left;
+}
+
+.scores-table tbody tr.scores-new td {
+  background: var(--scores-new-bg);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.scores-empty {
+  font-size: 12px;
+  text-align: center;
+  color: var(--control-text);
+  padding: 12px 0;
+}
+
+/* ---- Formulario de nombre ---- */
+.name-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.name-form-row {
+  display: flex;
+  gap: 8px;
+}
+
+#name-input {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--kbd-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  width: 160px;
+}
+
+#name-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#save-score-btn,
+#play-btn {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border: none;
+  border-radius: 6px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+#play-btn {
+  padding: 10px 40px;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+#save-score-btn:hover,
+#play-btn:hover {
+  background: var(--accent-hover);
+}
+
+.start-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn-ghost {
+  background: none;
+  color: var(--control-text);
+  border: 1px solid var(--kbd-border);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.btn-ghost:hover {
+  color: var(--fg);
+  border-color: var(--accent);
 }
