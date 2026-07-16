@@ -21,7 +21,7 @@ Single global scope, `'use strict'`, top-level `let` for all mutable state (`boa
 
 Key invariants:
 
-- **Piece type index doubles as color index.** `PIECES[t]` is a matrix filled with the value `t` (1–7); `0` means empty. `board` cells hold the same 1–7 values and index directly into `COLORS`. `PIECES[0]` and `COLORS[0]` are `null` padding so indices line up. Adding a piece means appending to *both* arrays and updating `Math.random() * 7` in `randomPiece()`.
+- **Piece type index doubles as color index.** `PIECES[t]` is a matrix filled with the value `t` (1–7); `0` means empty. `board` cells hold the same 1–7 values and index directly into `COLORS`. `PIECES[0]` and `COLORS[0]` are `null` padding so indices line up. Adding a piece means appending to `PIECES` **and to every skin palette** (`COLORS`, `NEON_COLORS`, `PASTEL_COLORS`, `PIXEL_COLORS` — all are 8-entry arrays with `null` at 0), then updating `Math.random() * 7` in `randomPiece()`. Miss one palette and that skin renders `undefined` for the new piece.
 - **Rotation is naive** (transpose + reverse in `rotateCW`), not SRS. `tryRotate()` compensates with horizontal kicks `[0,-1,1,-2,2]`. There is no rotation-state tracking.
 - **`collide(shape, ox, oy)` reads the module-level `board`** but takes the candidate position as arguments — this is how move/rotate/ghost/drop all test speculatively before committing.
 - **`ghostY()` is called every frame** in `draw()` and also drives `hardDrop()`.
